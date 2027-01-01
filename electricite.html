@@ -6,7 +6,7 @@
 <section class="card"><h2>Comparaison année en année</h2><div class="chips" id="yearChips"></div><div id="chart"></div><h3>Écarts mois par mois vs même mois N-1</h3><label>Année comparée <select id="cmpYear"></select></label><div class="scroll" id="diffTable"></div></section>
 <section class="card"><h2>Heatmap mois × année</h2><div class="chips"><button id="heatKwh">kWh</button><button id="heatEur" class="alt">€</button></div><p class="note" id="heatInfo">Touche une case pour le détail.</p><div class="scroll" id="heatmap"></div><div class="legend"><span>faible</span><div class="grad"></div><span>élevé</span></div></section>
 <section class="card"><h2>Détail mensuel éditable</h2><label>Année <select id="editYear"></select></label><div id="rows"></div><p class="note">2027 : saisis aussi kWh HC et HP depuis facture ou Linky.</p></section>
-<section class="card"><h2>Notes / événements</h2><p class="note">Version hébergée sans historique personnel : colle ton URL /exec dans Synchro puis Lire depuis Sheets pour charger tes données.</p></section>
+<section class="card"><h2>Notes / événements</h2><p class="note">Version hébergée sans historique personnel : synchro automatique à l'ouverture et après modification si ton URL /exec est collée dans Synchro.</p></section>
 <details class="card"><summary>Synchro Google Sheets</summary><p class="note">Colle l’URL /exec de l’Apps Script du Sheet Électricité distinct. Sans déploiement par toi, sauvegarde locale seulement, synchro préparée mais pas active.</p><input type="url" id="url" placeholder="https://script.google.com/macros/s/.../exec"><button class="full" id="pull">Lire depuis Sheets</button><button class="full alt" id="push">Envoyer vers Sheets</button><div class="status" id="status"></div></details>
 </main><script>
 const MONTHS=['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
@@ -49,10 +49,44 @@ const ed=document.getElementById('editYear');ed.innerHTML=YEARS.map(y=>`<option 
 document.getElementById('heatKwh').onclick=()=>{heatUnit=0;heatKwh.className='';heatEur.className='alt';renderHeat()};
 document.getElementById('heatEur').onclick=()=>{heatUnit=1;heatEur.className='';heatKwh.className='alt';renderHeat()};
 document.addEventListener('input',e=>{if(e.target.dataset.i!==undefined){const y=+ed.value;data[y][+e.target.dataset.i][+e.target.dataset.j]=e.target.value===''?'':parseFloat(e.target.value)||0;renderAll()}});
-const urlEl=document.getElementById('url');urlEl.value=localStorage.getItem('elec-pages-exec-url')||'';urlEl.oninput=()=>localStorage.setItem('elec-pages-exec-url',urlEl.value);
+const urlEl=document.getElementById('url');urlEl.value=localStorage.getItem('elec-pages-exec-url')||'';
+urlEl.oninput=()=>{localStorage.setItem('elec-pages-exec-url',urlEl.value.trim());setSync(urlEl.value.trim()?'URL enregistrée, synchro auto active':'Sans URL, sauvegarde locale seulement')};
 const st=document.getElementById('status');
+let meta;try{meta=JSON.parse(localStorage.getItem('elec-pages-sync'))}catch(e){}
+meta=Object.assign({dirty:false,lastEdit:0,lastSync:0,everPulled:false},meta||{});
+const pill=document.createElement('div');pill.id='syncPill';
+pill.style.cssText='position:sticky;top:6px;z-index:9;display:inline-block;padding:4px 10px;border-radius:999px;background:#1e293b;color:#cbd5e1;font-size:12px;margin:4px 0';
+document.querySelector('h1').after(pill);
+function saveMeta(){localStorage.setItem('elec-pages-sync',JSON.stringify(meta))}
+function setSync(t){pill.textContent='● '+t;st.textContent=t}
+function isZero(){return YEARS.every(y=>data[y].every(r=>r.every(v=>v===''||v==null||+v===0)))}
+let pushTimer=null,pushing=false;
+function markDirty(){meta.dirty=true;meta.lastEdit=Date.now();saveMeta();setSync(navigator.onLine?'Modifié, envoi auto dans 3 s…':'Hors ligne, à envoyer');clearTimeout(pushTimer);pushTimer=setTimeout(()=>pushAuto(),3000)}
 function flat(){const out=[];YEARS.forEach(y=>MONTHS.forEach((m,i)=>out.push([m,y,...data[y][i]])));return out}
-document.getElementById('pull').onclick=async()=>{try{st.textContent='Lecture…';const d=await(await fetch(urlEl.value)).json();(d.elec||[]).forEach(r=>{const i=MONTHS.indexOf(r[0]);if(data[r[1]]&&i>=0)data[r[1]][i]=[r[2],r[3],r[4]||'',r[5]||'']});renderRows();renderAll();st.textContent='Lu depuis Sheets.'}catch(e){st.textContent='Échec lecture : '+e.message}};
-document.getElementById('push').onclick=async()=>{try{st.textContent='Envoi…';await fetch(urlEl.value,{method:'POST',body:JSON.stringify({elec:flat()})});st.textContent='Envoyé vers Sheets.'}catch(e){st.textContent='Échec envoi : '+e.message}};
-renderRows();renderAll();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+async function pull(manual){
+ if(!urlEl.value.trim()){setSync('Sans URL, sauvegarde locale seulement');return false}
+ if(manual&&meta.dirty&&!confirm('Des modifications locales ne sont pas encore envoyées. Lire depuis Sheets va les écraser. Continuer ?'))return false;
+ try{setSync('Lecture Sheets…');const d=await(await fetch(urlEl.value.trim())).json();
+  if(!d.elec){setSync(d.months||d.budget?"Erreur : cette URL /exec est celle de Budget, pas Électricité.":'Erreur : réponse Sheets inattendue, vérifie URL Électricité.');return false}
+  d.elec.forEach(r=>{const i=MONTHS.indexOf(r[0]);if(data[r[1]]&&i>=0)data[r[1]][i]=[r[2],r[3],r[4]||'',r[5]||'']});
+  renderRows();renderAll();meta.everPulled=true;meta.dirty=false;meta.lastSync=Date.now();saveMeta();setSync('Synchronisé');return true;
+ }catch(err){setSync((navigator.onLine?'Erreur lecture : ':'Hors ligne, à envoyer · ')+err.message);return false}}
+async function pushAuto(manual){
+ if(!urlEl.value.trim()){setSync('Sans URL, sauvegarde locale seulement');return false}
+ if(pushing)return false;
+ if(!meta.everPulled){
+   if(isZero()){setSync('Premier lancement à zéro : lecture Sheets avant tout envoi');return pull(false)}
+   if(!manual){setSync('Conflit possible : données locales jamais lues depuis Sheets, vérifie puis Envoyer manuel');return false}
+   if(!confirm('Jamais lu depuis Sheets sur cet appareil. Envoyer écrasera les données Électricité dans Sheets. Continuer ?'))return false;
+ }
+ pushing=true;
+ try{setSync('Envoi en cours…');const r=await fetch(urlEl.value.trim(),{method:'POST',body:JSON.stringify({elec:flat()})});const txt=await r.text();
+  if(txt.indexOf('OK')!==0){setSync('Erreur envoi : '+txt);pushing=false;return false}
+  meta.dirty=false;meta.lastSync=Date.now();saveMeta();setSync('Synchronisé');pushing=false;return true;
+ }catch(err){setSync((navigator.onLine?'Erreur envoi : ':'Hors ligne, à envoyer · ')+err.message);pushing=false;return false}}
+document.getElementById('pull').onclick=()=>pull(true);
+document.getElementById('push').onclick=()=>pushAuto(true);
+document.addEventListener('input',e=>{if(e.target.dataset.i!==undefined)markDirty()});
+window.addEventListener('online',()=>{if(meta.dirty)pushAuto()});
+renderRows();renderAll();(async()=>{if(!urlEl.value.trim())setSync('Sans URL, sauvegarde locale seulement');else if(meta.dirty&&!isZero()&&meta.everPulled){setSync('Modifications locales non envoyées : envoi prioritaire, pas d\'écrasement');pushAuto()}else pull(false)})();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>
