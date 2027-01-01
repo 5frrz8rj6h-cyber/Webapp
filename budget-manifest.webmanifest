@@ -1,0 +1,16 @@
+{
+  "name": "Budget",
+  "short_name": "Budget",
+  "start_url": "budget.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#14532d",
+  "icons": [
+    {
+      "src": "budget-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ],
+  "scope": "./"
+}

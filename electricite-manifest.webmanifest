@@ -1,0 +1,16 @@
+{
+  "name": "Électricité",
+  "short_name": "Électricité",
+  "start_url": "electricite.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#713f12",
+  "icons": [
+    {
+      "src": "electricite-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ],
+  "scope": "./"
+}
