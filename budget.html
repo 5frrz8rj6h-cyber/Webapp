@@ -1,0 +1,187 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Budget</title><link rel="manifest" href="budget-manifest.webmanifest"><link rel="icon" href="budget-icon.svg"><meta name="theme-color" content="#14532d"><style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:#e8edf2;color:#14202b}main{max-width:1240px;margin:auto;padding:10px}
+h1{font-size:22px;margin:2px 0}.sub{color:#5b6b7a;font-size:12px;margin-bottom:8px}
+.banner{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px}
+.banner div{background:#14532d;color:#fff;border-radius:10px;padding:8px 6px;text-align:center}
+.banner span{display:block;font-size:11px;letter-spacing:.04em;opacity:.85}.banner b{font-size:clamp(15px,4.2vw,26px)}
+.cols{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:start}.col{display:flex;flex-direction:column;gap:8px}
+section{background:#fff;border-radius:12px;padding:9px;box-shadow:0 1px 3px #0002}
+h2{font-size:13px;letter-spacing:.05em;margin:0 0 6px;color:#14532d;border-bottom:2px solid #14532d33;padding-bottom:4px}
+.row{display:grid;grid-template-columns:1fr 52px 96px 26px;gap:4px;align-items:center;padding:2px 0}
+.row.check{grid-template-columns:38px 1fr 52px 96px 26px}
+.row.ro{grid-template-columns:1fr 96px}
+input{width:100%;padding:7px 6px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px;background:#fbfdff;color:#14202b}
+input.amt{text-align:right;font-weight:600}input.day{text-align:center;padding:7px 2px}input.lbl{border-color:transparent;background:transparent;padding-left:2px}
+input.lbl:focus{border-color:#94a3b8;background:#fff}
+input[type=checkbox]{width:32px;height:32px;accent-color:#16a34a;margin:0}
+.del{border:0;background:#fee2e2;color:#b91c1c;border-radius:8px;height:32px;font-size:16px;padding:0}
+.add{width:100%;margin-top:6px;padding:9px;border:1.5px dashed #16a34a;background:#f0fdf4;color:#14532d;border-radius:9px;font-size:14px;font-weight:700}
+.total{display:flex;justify-content:space-between;font-weight:800;border-top:1.5px solid #94a3b8;padding-top:6px;margin-top:5px;font-size:15px}
+.part{display:flex;justify-content:space-between;font-weight:700;color:#14532d;padding-top:3px}
+.note{font-size:11px;color:#64748b;margin:6px 2px}
+.monthbar{display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+.monthbar select{flex:1;min-width:150px;padding:11px;border:1px solid #cbd5e1;border-radius:10px;font-size:16px;font-weight:700;background:#fff}
+.monthbar button{padding:11px 13px;border:0;border-radius:10px;background:#14532d;color:#fff;font-size:15px;font-weight:700}
+.monthbar button:disabled{opacity:.35}.monthbar button.new{background:#0284c7}
+.hist{background:#fff;border-radius:12px;padding:9px;margin-bottom:8px;box-shadow:0 1px 3px #0002}
+.hist table{width:100%;border-collapse:collapse;font-size:13px}.hist th,.hist td{padding:7px 4px;text-align:right;border-bottom:1px solid #e2e8f0}
+.hist th:first-child,.hist td:first-child{text-align:left}.hist tr[data-month]{cursor:pointer}.hist tr.cur{background:#f0fdf4;font-weight:700}
+details{background:#fff;border-radius:12px;padding:9px;margin-top:8px}summary{font-weight:700}
+details input[type=url]{margin:8px 0}details button{width:100%;padding:12px;border:0;border-radius:10px;background:#0284c7;color:#fff;font-size:15px;font-weight:700;margin:4px 0}
+details button.alt{background:#334155}.status{font-size:13px;min-height:18px}
+@media(max-width:820px){.cols{grid-template-columns:1fr}.banner{grid-template-columns:repeat(4,1fr)}.row{grid-template-columns:1fr 46px 92px 26px}.row.check{grid-template-columns:36px 1fr 46px 92px 26px}}
+</style></head><body><main>
+<h1>💶 Budget</h1><div class="sub">Historique par mois. Version hébergée sans données personnelles : colle ton URL /exec dans Synchro puis Lire depuis Sheets pour charger tous tes mois.</div>
+<div class="monthbar"><button id="prev" aria-label="Mois précédent">‹</button><select id="monthsel" aria-label="Mois"></select><button id="next" aria-label="Mois suivant">›</button><button class="new" id="newmonth">+ Nouveau mois</button></div>
+<div class="banner">
+<div><span>REVENUS</span><b id="b-rev">—</b></div>
+<div><span>DÉPENSES FIXES</span><b id="b-fix">—</b></div>
+<div><span>PONCTUELLES</span><b id="b-pon">—</b></div>
+<div><span>RESTE</span><b id="b-res">—</b></div>
+</div>
+<details class="hist" open><summary>Historique des mois</summary><div id="history"></div><p class="note">Touche un mois pour l'ouvrir. Chaque mois est sauvegardé séparément, modifier l'un ne touche pas les autres.</p></details>
+<div class="cols">
+<div class="col" id="col-left"></div>
+<div class="col" id="col-center"></div>
+<div class="col" id="col-right"></div>
+</div>
+<p class="note">En-tête DÉPENSES FIXES comme ta feuille : crédit + total charges communes + perso. Le RESTE, lui, ne compte que ta part des charges communes, comme dans ta feuille.</p>
+<details><summary>Synchro Google Sheets</summary><p class="note">Colle l'URL /exec de l'Apps Script du Sheet Budget. Lire charge tous les mois. Envoyer enregistre seulement le mois affiché, sans effacer les autres. Sans URL, sauvegarde locale seulement.</p>
+<input type="url" id="url" placeholder="https://script.google.com/macros/s/.../exec">
+<button id="pull">Lire depuis Sheets</button><button class="alt" id="push">Envoyer vers Sheets</button><div class="status" id="status"></div></details>
+</main><script>
+let uid=100;const nid=()=>'r'+(++uid);
+const R=(label,amount=0,day='',extra={})=>({id:nid(),label,amount,day,check:false,...extra});
+const BLANK=n=>Array.from({length:n},()=>R('',0,'',{blank:true}));
+function defaults(){uid=100;return{
+ revenus:[R('Salaire',0),R('Virement moitié crédit',0,'',{formula:'virement'}),...BLANK(3)],
+ actions:{laisser:0},
+ garanties:[R('Garantie 1',0),R('Garantie 2',0)],
+ credit:[R('Crédit immo',0,'')],
+ communes:[R('Fibre',0),R('Eau',0,''),R('Énergie',0),R('Autre charge',0),...BLANK(2)],
+ perso:[...BLANK(7),...BLANK(2)],
+ ponct:[R('Différence mois précédent',0),R('Débit différé',0),R('Débit différé compte joint',0),R('Virement épargne',0),...BLANK(3)]
+}}
+const MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+const mlabel=m=>{const[y,mo]=m.split('-');return MOIS[+mo-1]+' '+y};
+const madd=(m,n)=>{let[y,mo]=m.split('-').map(Number);mo+=n;while(mo>12){mo-=12;y++}while(mo<1){mo+=12;y--}return y+'-'+String(mo).padStart(2,'0')};
+let store;try{store=JSON.parse(localStorage.getItem('budget-pages-v2'))}catch(e){}
+if(!store||!store.months){let old=null;try{old=JSON.parse(localStorage.getItem('budget-pages-v1'))}catch(e){}
+ store={months:{'2026-12':old&&old.revenus?old:defaults()},current:'2026-12'}}
+let s=store.months[store.current];
+function save(){store.months[store.current]=s;localStorage.setItem('budget-pages-v2',JSON.stringify(store))}
+const eur=n=>n.toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+const num=v=>parseFloat(String(v).replace(',','.'))||0;
+const sum=rows=>rows.reduce((a,r)=>a+(+r.amount||0),0);
+function totals(b=s){
+ const credit=sum(b.credit), john=(b.garanties[1]||{}).amount||0;
+ const vir=b.revenus.find(r=>r.formula==='virement'); if(vir)vir.amount=credit/2-john;
+ const rev=sum(b.revenus), com=sum(b.communes), part=com/2, per=sum(b.perso), pon=sum(b.ponct);
+ const fixes=credit+com+per, reste=rev-(credit+part+per)-pon;
+ const salaire=(b.revenus[0]||{}).amount||0;
+ return{credit,rev,com,part,per,pon,fixes,reste,virer:salaire-((b.actions||{}).laisser||0)};
+}
+function rowHtml(sec,r){
+ const check=sec==='perso'?`<input type="checkbox" data-check="${r.id}" ${r.check?'checked':''} aria-label="Payé">`:'';
+ const cls=sec==='perso'?'row check':'row';
+ if(r.formula)return`<div class="row ro"><span>${r.label}</span><input class="amt" readonly value="${eur(r.amount)}" data-formula="${r.id}"></div>`;
+ return`<div class="${cls}">${check}<input class="lbl" data-sec="${sec}" data-id="${r.id}" data-f="label" value="${(r.label||'').replace(/"/g,'&quot;')}" placeholder="Ligne vierge…">
+ <input class="day" data-sec="${sec}" data-id="${r.id}" data-f="day" value="${r.day??''}" placeholder="jour" inputmode="numeric">
+ <input class="amt" type="number" step="0.01" data-sec="${sec}" data-id="${r.id}" data-f="amount" value="${r.amount}">
+ <button class="del" data-del="${sec}:${r.id}" title="Supprimer la ligne">×</button></div>`;
+}
+function block(sec,title,opts={}){
+ let h=`<section><h2>${title}</h2>`+s[sec].map(r=>rowHtml(sec,r)).join('');
+ if(opts.total)h+=`<div class="total"><span>${opts.total}</span><span id="t-${sec}"></span></div>`;
+ if(opts.part)h+=`<div class="part"><span>Ma part (50 %)</span><span id="t-part"></span></div>`;
+ if(opts.add!==false)h+=`<button class="add" data-add="${sec}">+ Ajouter une ligne</button>`;
+ return h+'</section>';
+}
+function render(){
+ const t=totals();
+ document.getElementById('col-left').innerHTML=
+  block('revenus','REVENUS',{total:'TOTAL'})+
+  `<section><h2>ACTIONS À FAIRE</h2>
+   <div class="row ro"><span>Laisser sur CCP LBP</span><input class="amt" type="number" step="0.01" id="laisser" value="${s.actions.laisser}"></div>
+   <div class="row ro"><span>Virer CCP → Bourso</span><input class="amt" readonly id="virer" value="${eur(t.virer)}"></div></section>`+
+  block('garanties','GARANTIES EMPRUNTEUR',{});
+ document.getElementById('col-center').innerHTML=
+  block('credit','CRÉDIT IMMO',{total:'TOTAL'})+
+  block('communes','CHARGES COMMUNES',{total:'TOTAL',part:true})+
+  block('perso','DÉPENSES FIXES PERSO',{total:'TOTAL'});
+ document.getElementById('col-right').innerHTML=
+  block('ponct','DÉPENSES PONCTUELLES',{total:'TOTAL'});
+ paint(t);
+}
+function paint(t=totals()){
+ document.getElementById('b-rev').textContent=eur(t.rev);
+ document.getElementById('b-fix').textContent=eur(t.fixes);
+ document.getElementById('b-pon').textContent=eur(t.pon);
+ document.getElementById('b-res').textContent=eur(t.reste);
+ const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=eur(v)};
+ set('t-revenus',t.rev);set('t-credit',t.credit);set('t-communes',t.com);set('t-part',t.part);set('t-perso',t.per);set('t-ponct',t.pon);
+ const v=document.querySelector('[data-formula]');if(v)v.value=eur(s.revenus.find(r=>r.formula).amount);
+ const vi=document.getElementById('virer');if(vi)vi.value=eur(t.virer);
+ save();renderHistory();
+}
+document.addEventListener('input',e=>{
+ const el=e.target;
+ if(el.id==='laisser'){s.actions.laisser=num(el.value);paint();return}
+ if(el.dataset.check){const r=s.perso.find(x=>x.id===el.dataset.check);if(r)r.check=el.checked;paint();return}
+ const{sec,id,f}=el.dataset;if(!sec)return;
+ const r=s[sec].find(x=>x.id===id);if(!r)return;
+ r[f]=f==='amount'?num(el.value):el.value;
+ if(r.label||r.amount)delete r.blank;
+ paint();
+});
+document.addEventListener('click',e=>{
+ const add=e.target.dataset.add, del=e.target.dataset.del;
+ if(add){s[add].push(R('',0,'',{blank:true}));render();
+   const inputs=document.querySelectorAll(`[data-sec="${add}"][data-f="label"]`);inputs[inputs.length-1].focus();}
+ if(del){const[sec,id]=del.split(':');s[sec]=s[sec].filter(r=>r.id!==id);render();}
+});
+
+function renderHistory(){
+ const keys=Object.keys(store.months).sort();
+ const sel=document.getElementById('monthsel');
+ sel.innerHTML=keys.map(m=>`<option value="${m}" ${m===store.current?'selected':''}>${mlabel(m)}</option>`).join('');
+ const i=keys.indexOf(store.current);
+ document.getElementById('prev').disabled=i<=0;
+ document.getElementById('next').disabled=i>=keys.length-1;
+ document.getElementById('history').innerHTML='<table><tr><th>Mois</th><th>Revenus</th><th>Fixes</th><th>Ponct.</th><th>Reste</th></tr>'+
+  keys.slice().reverse().map(m=>{const t=totals(store.months[m]);
+   return`<tr data-month="${m}" class="${m===store.current?'cur':''}"><td>${mlabel(m)}</td><td>${eur(t.rev)}</td><td>${eur(t.fixes)}</td><td>${eur(t.pon)}</td><td>${eur(t.reste)}</td></tr>`}).join('')+'</table>';
+}
+function openMonth(m){if(!store.months[m])return;save();store.current=m;s=store.months[m];save();render()}
+document.getElementById('monthsel').onchange=e=>openMonth(e.target.value);
+document.getElementById('prev').onclick=()=>{const k=Object.keys(store.months).sort(),i=k.indexOf(store.current);if(i>0)openMonth(k[i-1])};
+document.getElementById('next').onclick=()=>{const k=Object.keys(store.months).sort(),i=k.indexOf(store.current);if(i<k.length-1)openMonth(k[i+1])};
+document.getElementById('newmonth').onclick=()=>{
+ const target=madd(store.current,1);
+ if(store.months[target]){openMonth(target);return}
+ const b=JSON.parse(JSON.stringify(s));
+ b.ponct.forEach(r=>{r.amount=0});
+ b.perso.forEach(r=>{r.check=false});
+ store.months[target]=b;openMonth(target);
+ document.getElementById('status').textContent='Nouveau mois créé : '+mlabel(target)+', valeurs fixes reprises, ponctuelles à zéro, cases décochées. Pense à Envoyer vers Sheets.';
+};
+document.getElementById('history').addEventListener('click',e=>{const tr=e.target.closest('tr[data-month]');if(tr)openMonth(tr.dataset.month)});
+const urlEl=document.getElementById('url');urlEl.value=localStorage.getItem('budget-pages-exec-url')||'';
+urlEl.oninput=()=>localStorage.setItem('budget-pages-exec-url',urlEl.value);
+const st=document.getElementById('status');
+document.getElementById('pull').onclick=async()=>{try{st.textContent='Lecture…';const d=await(await fetch(urlEl.value.trim())).json();
+ if(d.months&&Object.keys(d.months).length){store.months=d.months;
+   if(!store.months[store.current])store.current=Object.keys(d.months).sort().pop();
+   s=store.months[store.current];save();render();
+   st.textContent='Lu depuis Sheets : '+Object.keys(d.months).length+' mois chargé(s).'}
+ else if(d.budget&&d.budget.revenus){store.months[store.current]=d.budget;s=d.budget;save();render();st.textContent='Lu depuis Sheets (ancien format, un mois).'}
+ else if(d.elec)st.textContent='Cette URL /exec est celle de l\'app Électricité, pas Budget. Colle l\'URL /exec du Sheet Budget.';
+ else st.textContent='Réponse Sheets inattendue (clés reçues : '+(Object.keys(d||{}).join(', ')||'aucune')+'). Vérifie que l\'URL /exec est bien celle du Sheet Budget, script historique déployé en nouvelle version.'}catch(err){st.textContent='Échec lecture : '+err.message}};
+document.getElementById('push').onclick=async()=>{try{st.textContent='Envoi de '+mlabel(store.current)+'…';
+ const r=await fetch(urlEl.value,{method:'POST',body:JSON.stringify({month:store.current,budget:s})});
+ const txt=await r.text();
+ st.textContent=txt.indexOf('OK')===0?('Envoyé vers Sheets : '+mlabel(store.current)+' enregistré, autres mois intacts.'):'Réponse Sheets : '+txt;
+ }catch(err){st.textContent='Échec envoi : '+err.message}};
+render();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
