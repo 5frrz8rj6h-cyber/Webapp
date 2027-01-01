@@ -15,6 +15,8 @@ input.amt{text-align:right;font-weight:600}input.day{text-align:center;padding:7
 input.lbl:focus{border-color:#94a3b8;background:#fff}
 input[type=checkbox]{width:32px;height:32px;accent-color:#16a34a;margin:0}
 .del{border:0;background:#fee2e2;color:#b91c1c;border-radius:8px;height:32px;font-size:16px;padding:0}
+#undoBar{display:none;position:sticky;bottom:10px;z-index:10;background:#1e293b;color:#fff;border-radius:12px;padding:10px 12px;margin-top:8px;align-items:center;gap:10px;box-shadow:0 4px 16px #0004}
+#undoBar.show{display:flex}#undoBar span{flex:1;font-size:14px}#undoBtn{border:0;border-radius:9px;padding:10px 14px;background:#facc15;color:#1e293b;font-weight:800;font-size:15px}
 .add{width:100%;margin-top:6px;padding:9px;border:1.5px dashed #16a34a;background:#f0fdf4;color:#14532d;border-radius:9px;font-size:14px;font-weight:700}
 .total{display:flex;justify-content:space-between;font-weight:800;border-top:1.5px solid #94a3b8;padding-top:6px;margin-top:5px;font-size:15px}
 .part{display:flex;justify-content:space-between;font-weight:700;color:#14532d;padding-top:3px}
@@ -49,6 +51,7 @@ details button.alt{background:#334155}.status{font-size:13px;min-height:18px}
 <details><summary>Synchro Google Sheets</summary><p class="note">Colle l'URL /exec de l'Apps Script du Sheet Budget. Synchro automatique : lecture à l'ouverture, envoi 3 s après modification, du seul mois affiché. Boutons manuels conservés. Sans URL, sauvegarde locale seulement.</p>
 <input type="url" id="url" placeholder="https://script.google.com/macros/s/.../exec">
 <button id="pull">Lire depuis Sheets</button><button class="alt" id="push">Envoyer vers Sheets</button><div class="status" id="status"></div></details>
+<div id="undoBar" role="alert"><span id="undoText"></span><button id="undoBtn">Annuler</button></div>
 </main><script>
 let uid=100;const nid=()=>'r'+(++uid);
 const R=(label,amount=0,day='',extra={})=>({id:nid(),label,amount,day,check:false,...extra});
@@ -134,11 +137,30 @@ document.addEventListener('input',e=>{
  if(r.label||r.amount)delete r.blank;
  paint();
 });
+let lastDeleted=null,undoTimer=null;
+function showUndo(name){const bar=document.getElementById('undoBar');
+ document.getElementById('undoText').textContent='Ligne « '+name+' » supprimée.';
+ bar.classList.add('show');clearTimeout(undoTimer);
+ undoTimer=setTimeout(()=>{bar.classList.remove('show');lastDeleted=null},15000)}
+document.getElementById('undoBtn').onclick=()=>{
+ if(!lastDeleted)return;
+ const{month,sec,idx,row}=lastDeleted;
+ if(!store.months[month])return;
+ const target=store.months[month][sec];
+ if(!target.some(r=>r.id===row.id))target.splice(Math.min(idx,target.length),0,row);
+ lastDeleted=null;document.getElementById('undoBar').classList.remove('show');
+ if(store.current!==month){store.current=month;s=store.months[month]}
+ save();render();markDirty();
+ document.getElementById('status').textContent='Suppression annulée, ligne restaurée.'};
 document.addEventListener('click',e=>{
  const add=e.target.dataset.add, del=e.target.dataset.del;
  if(add){s[add].push(R('',0,'',{blank:true}));render();
    const inputs=document.querySelectorAll(`[data-sec="${add}"][data-f="label"]`);inputs[inputs.length-1].focus();}
- if(del){const[sec,id]=del.split(':');s[sec]=s[sec].filter(r=>r.id!==id);render();}
+ if(del){const[sec,id]=del.split(':');const idx=s[sec].findIndex(r=>r.id===id);if(idx<0)return;const row=s[sec][idx];
+  const named=(row.label||'').trim()||(+row.amount?eur(+row.amount):'');
+  if(named&&!confirm('Supprimer la ligne « '+named+' » ?\nTu pourras annuler juste après.'))return;
+  s[sec].splice(idx,1);lastDeleted={month:store.current,sec,idx,row:JSON.parse(JSON.stringify(row))};
+  render();showUndo(named||'ligne vierge');markDirty();}
 });
 
 function renderHistory(){
@@ -211,7 +233,7 @@ async function pushAuto(manual){
 document.getElementById('pull').onclick=()=>pull(true);
 document.getElementById('push').onclick=()=>pushAuto(true);
 document.addEventListener('input',e=>{if(e.target.id!=='url'&&(e.target.dataset.sec||e.target.dataset.check||e.target.id==='laisser'))markDirty()});
-document.addEventListener('click',e=>{if(e.target.dataset.add||e.target.dataset.del||e.target.id==='newmonth')setTimeout(markDirty,0)});
+document.addEventListener('click',e=>{if(e.target.dataset.add||e.target.id==='newmonth')setTimeout(markDirty,0)});
 window.addEventListener('online',()=>{if(meta.dirty)pushAuto()});
 render();
 (async()=>{if(!urlEl.value.trim())setSync('Sans URL, sauvegarde locale seulement');else if(meta.dirty&&!isZero()&&meta.everPulled){setSync('Modifications locales non envoyées : envoi prioritaire, pas d\'écrasement');pushAuto()}else pull(false)})();
